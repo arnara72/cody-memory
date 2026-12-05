@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memory Sonoro delle Carte con Cody</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: #0f172a;
+      color: #ffffff;
+      font-family: "Verdana", "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 12px;
+      user-select: none;
+    }
+    #top-bar {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-level, .btn-theme {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 2px solid #334155;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-level.active { background: #1e73be; color: #ffffff; border-color: #38bdf8; }
+    .btn-theme.active { background: #e67e22; color: #ffffff; border-color: #fbbf24; }
+    #score-badge {
+      background: #1e293b;
+      border: 2px solid #f59e0b;
+      color: #fbbf24;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 13px;
+    }
+    #cody-header {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(30, 41, 59, 0.92);
+      border: 2px solid #1e73be;
+      border-radius: 20px;
+      padding: 8px 14px;
+      margin-bottom: 12px;
+    }
+    #cody-3d-box {
+      width: 74px;
+      height: 74px;
+      border-radius: 16px;
+      background: #0b1120;
+      border: 2px solid #38bdf8;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    #cody-msg { flex: 1; font-size: 15px; font-weight: 700; line-height: 1.35; }
+    #btn-restart {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      border-radius: 14px;
+      padding: 9px 13px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #cards-grid {
+      width: 100%;
+      max-width: 640px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    #cards-grid.grid-3 { grid-template-columns: repeat(3, 1fr); max-width: 480px; }
+    .mem-card {
+      aspect-ratio: 1 / 1;
+      background: linear-gradient(135deg, #1e73be 0%, #1d4ed8 100%);
+      border: 3px solid #38bdf8;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s, background 0.2s, border-color 0.2s;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
+      padding: 6px;
+    }
+    .mem-card:active { transform: scale(0.95); }
+    .mem-card .back-icon { font-size: 32px; opacity: 0.9; }
+    .mem-card .front-emoji { font-size: 42px; line-height: 1.1; display: none; }
+    .mem-card .front-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-top: 4px;
+      letter-spacing: 0.5px;
+      display: none;
+    }
+    .mem-card.flipped {
+      background: #1e293b;
+      border-color: #fbbf24;
+    }
+    .mem-card.flipped .back-icon { display: none; }
+    .mem-card.flipped .front-emoji,
+    .mem-card.flipped .front-label { display: block; }
+    .mem-card.matched {
+      background: #16a34a;
+      border-color: #4ade80;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <div id="top-bar">
+    <div class="pill-group">
+      <button class="btn-level active" data-pairs="3">⭐ FACILE (6)</button>
+      <button class="btn-level" data-pairs="6">⭐⭐ MEDIO (12)</button>
+      <button class="btn-level" data-pairs="8">⭐⭐⭐ SFIDA (16)</button>
+    </div>
+    <div class="pill-group">
+      <button class="btn-theme active" data-theme="animali">🦁 ANIMALI</button>
+      <button class="btn-theme" data-theme="cibo">🍎 CIBO</button>
+      <button class="btn-theme" data-theme="spazio">🚀 SPAZIO</button>
+    </div>
+    <div id="score-badge">🏆 <span id="stars">0</span></div>
+  </div>
+
+  <div id="cody-header">
+    <div id="cody-3d-box"></div>
+    <div id="cody-msg">GIRA DUE CARTE PER TROVARE LE COPPIE UGUALI!</div>
+    <button id="btn-restart" type="button">🔄 NUOVA</button>
+  </div>
+
+  <div id="cards-grid" class="grid-3"></div>
+  <script>
+    const mazzi = {
+      animali: [
+        { emoji: "🐶", nome: "CANE" },
+        { emoji: "🐱", nome: "GATTO" },
+        { emoji: "🦁", nome: "LEONE" },
+        { emoji: "🐘", nome: "ELEFANTE" },
+        { emoji: "🐸", nome: "RANA" },
+        { emoji: "🐢", nome: "TARTARUGA" },
+        { emoji: "🦋", nome: "FARFALLA" },
+        { emoji: "🐬", nome: "DELFINO" }
+      ],
+      cibo: [
+        { emoji: "🍎", nome: "MELA" },
+        { emoji: "🍌", nome: "BANANA" },
+        { emoji: "🍓", nome: "FRAGOLA" },
+        { emoji: "🍕", nome: "PIZZA" },
+        { emoji: "🍦", nome: "GELATO" },
+        { emoji: "🥕", nome: "CAROTA" },
+        { emoji: "🍞", nome: "PANE" },
+        { emoji: "🍉", nome: "ANGURIA" }
+      ],
+      spazio: [
+        { emoji: "🚀", nome: "RAZZO" },
+        { emoji: "🪐", nome: "PIANETA" },
+        { emoji: "🌙", nome: "LUNA" },
+        { emoji: "☀️", nome: "SOLE" },
+        { emoji: "⭐", nome: "STELLA" },
+        { emoji: "👽", nome: "ALIENO" },
+        { emoji: "🛸", nome: "DISCO" },
+        { emoji: "🌍", nome: "TERRA" }
+      ]
+    };
+
+    let numCoppie = 3;
+    let tema = "animali";
+    let carteGirate = [];
+    let coppieTrovate = 0;
+    let bloccato = false;
+    let stelle = 0;
+    let staParlando = false;
+    let esulta = false;
+
+    const gridEl = document.getElementById("cards-grid");
+    const msgEl = document.getElementById("cody-msg");
+    const starsEl = document.getElementById("stars");
+
+    function parla(testo) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(testo.toLowerCase());
+      u.lang = "it-IT";
+      u.rate = 0.92;
+      u.pitch = 1.15;
+      const voci = window.speechSynthesis.getVoices();
+      const vociIta = voci.filter(v => v.lang && v.lang.toLowerCase().startsWith("it"));
+      const vIta = vociIta.find(v => /elsa|alice|isabella|federica|google italiano|female|donna/i.test(v.name)) || vociIta[0];
+      if (vIta) u.voice = vIta;
+      u.onstart = () => { staParlando = true; };
+      u.onend = () => { staParlando = false; };
+      u.onerror = () => { staParlando = false; };
+      window.speechSynthesis.speak(u);
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+
+    function avviaPartita() {
+      carteGirate = [];
+      coppieTrovate = 0;
+      bloccato = false;
+      msgEl.textContent = "TOCCA DUE CARTE PER SCOPRIRLE!";
+
+      gridEl.className = numCoppie === 3 ? "grid-3" : "";
+      const selezionate = mazzi[tema].slice(0, numCoppie);
+      const mazzoCompleto = [...selezionate, ...selezionate]
+        .sort(() => Math.random() - 0.5);
+
+      gridEl.innerHTML = "";
+      mazzoCompleto.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "mem-card";
+        card.dataset.nome = item.nome;
+        card.innerHTML = `
+          <span class="back-icon">❓</span>
+          <span class="front-emoji">${item.emoji}</span>
+          <span class="front-label">${item.nome}</span>
+        `;
+        card.addEventListener("click", () => giraCarta(card, item));
+        gridEl.appendChild(card);
+      });
+    }
+
+    function giraCarta(card, item) {
+      if (bloccato || card.classList.contains("flipped") || card.classList.contains("matched")) return;
+
+      card.classList.add("flipped");
+      parla(item.nome);
+      carteGirate.push({ card, item });
+
+      if (carteGirate.length === 2) {
+        bloccato = true;
+        const [prima, seconda] = carteGirate;
+
+        if (prima.item.nome === seconda.item.nome) {
+          setTimeout(() => {
+            prima.card.classList.add("matched");
+            seconda.card.classList.add("matched");
+            coppieTrovate++;
+            stelle++;
+            starsEl.textContent = stelle;
+            esulta = true;
+            setTimeout(() => { esulta = false; }, 1600);
+
+            if (coppieTrovate === numCoppie) {
+              msgEl.textContent = "HAI TROVATO TUTTE LE COPPIE! CAMPIONE! 🏆🎉";
+              parla("Evviva! Hai trovato tutte le coppie!");
+            } else {
+              msgEl.textContent = "COPPIA TROVATA: " + item.nome + "! 🌟";
+              parla("Bravissimo! Coppia di " + item.nome);
+            }
+            carteGirate = [];
+            bloccato = false;
+          }, 500);
+        } else {
+          setTimeout(() => {
+            prima.card.classList.remove("flipped");
+            seconda.card.classList.remove("flipped");
+            msgEl.textContent = "NON SONO UGUALI, RIPROVA! 💪";
+            carteGirate = [];
+            bloccato = false;
+          }, 1150);
+        }
+      }
+    }
+
+    document.getElementById("btn-restart").addEventListener("click", avviaPartita);
+
+    document.querySelectorAll(".btn-level").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".btn-level").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        numCoppie = parseInt(btn.dataset.pairs, 10);
+        avviaPartita();
+      });
+    });
+
+    document.querySelectorAll(".btn-theme").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".btn-theme").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        tema = btn.dataset.theme;
+        avviaPartita();
+      });
+    });
+
+    avviaPartita();
+    function initMiniCody() {
+      const box = document.getElementById("cody-3d-box");
+      if (!box || !window.THREE) return;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1120);
+
+      const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
+      camera.position.set(0, 0.25, 3.8);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(74, 74);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      box.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+      const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.0);
+      keyLight.position.set(3, 5, 4);
+      scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight(0x1e73be, 1.8);
+      rimLight.position.set(-4, 2, -3);
+      scene.add(rimLight);
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.1 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.4 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0xe67e22, roughness: 0.3, metalness: 0.4 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+      const robot = new THREE.Group();
+      scene.add(robot);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.25, 0);
+      robot.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 24, 24), bodyMat);
+      head.scale.set(1.12, 0.92, 0.96);
+      headGroup.add(head);
+
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.82, 24, 24, -Math.PI * 0.36, Math.PI * 0.72, Math.PI * 0.3, Math.PI * 0.4), darkMat);
+      visor.scale.set(1.13, 0.93, 0.98);
+      visor.rotation.y = Math.PI * 0.5;
+      headGroup.add(visor);
+
+      const eyeGeo = new THREE.CapsuleGeometry(0.085, 0.14, 6, 12);
+      const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+      leftEye.position.set(-0.26, 0.06, 0.85);
+      headGroup.add(leftEye);
+
+      const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+      rightEye.position.set(0.26, 0.06, 0.85);
+      headGroup.add(rightEye);
+
+      const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.18, 6, 10), eyeMat);
+      mouth.rotation.z = Math.PI / 2;
+      mouth.position.set(0, -0.16, 0.85);
+      headGroup.add(mouth);
+
+      const earGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 18);
+      earGeo.rotateZ(Math.PI / 2);
+      const leftEar = new THREE.Mesh(earGeo, accentMat);
+      leftEar.position.set(-0.96, 0, 0);
+      headGroup.add(leftEar);
+
+      const rightEar = new THREE.Mesh(earGeo, accentMat);
+      rightEar.position.set(0.96, 0, 0);
+      headGroup.add(rightEar);
+
+      const antennaStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.35, 10), accentMat);
+      antennaStem.position.set(0, 0.9, 0);
+      headGroup.add(antennaStem);
+
+      const antennaBall = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), eyeMat);
+      antennaBall.position.set(0, 1.1, 0);
+      headGroup.add(antennaBall);
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+
+        robot.position.y = esulta ? Math.abs(Math.sin(t * 10)) * 0.28 : Math.sin(t * 2.5) * 0.06;
+        headGroup.rotation.y = esulta ? Math.sin(t * 12) * 0.35 : Math.sin(t * 1.1) * 0.18;
+
+        const blink = t % 4.0;
+        const sy = (blink > 3.85 && blink < 3.96) ? 0.1 : 1;
+        leftEye.scale.y = sy;
+        rightEye.scale.y = sy;
+
+        mouth.scale.x = staParlando ? (1 + Math.abs(Math.sin(t * 18)) * 2.2) : 1;
+
+        renderer.render(scene, camera);
+      }
+      animate();
+    }
+
+    var s = document.createElement("script");
+    s.src = ["https:/", "cdnjs." + "cloudflare.com", "ajax", "libs", "three.js", "0.160.0", "three.min.js"].join("/");
+    s.onload = initMiniCody;
+    document.head.appendChild(s);
+  </script>
+</body>
+</html>
